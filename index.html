@@ -3405,6 +3405,15 @@ table:not(.schedule-table) tr:hover { background: rgba(20, 232, 194, .07) !impor
 table:not(.schedule-table) td { border-bottom-color: rgba(20, 232, 194, .12) !important; color: var(--text) !important; }
 .flavor-title { color: #04241f !important; }
 
+/* 组合装「单品」栏：原先靠 .variant-header 的 --primary-light，深色主题下是 22% 透明青，
+   压在深底上仍是暗绿，配 #04241f 深字对比度只有 1.66（名字几乎看不见）。
+   改为与「搜索 / 复制文字」按钮同款品牌绿渐变（--brand → --brand-600），深字压亮底。
+   导出图片走 .llm-img-export 独立配色（#81c784 + 白字），本规则不影响它。 */
+.variant-header.flavor-title {
+    background: linear-gradient(135deg, var(--brand), var(--brand-600)) !important;
+    color: #04241f !important;
+}
+
 /* 14.2 看板页 */
 .board-meta { color: var(--muted) !important; }
 .board-meta .bm-tag {
