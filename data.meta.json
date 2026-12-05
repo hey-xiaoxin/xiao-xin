@@ -1,5 +1,5 @@
 {
-  "_exportedAt": "2026-12-02T07:53:38.832Z",
+  "_exportedAt": "2026-12-05T07:55:11.924Z",
   "_fpv": 3,
   "_kdf": {
     "salt": "tM/3PYy2jsHvCSUklWfeoQ==",
@@ -7,16 +7,16 @@
   },
   "_media": {
     "n": 39,
-    "bytes": 2418424,
+    "bytes": 2418421,
     "mode": "pillow"
   },
   "_serviceCount": 285,
   "_aftersaleCount": 128,
-  "_productCount": 176,
+  "_productCount": 181,
   "_staffCount": 8,
   "_fp": {
-    "product": "9695ae7d6fd8397c",
-    "schedule": "24bffb8563e64036",
+    "product": "c7e7c359e60ea796",
+    "schedule": "2b3d5a46d0404cab",
     "perf": "c6626dd811e0dd7f",
     "qc": "47a8cf2f047bbaff"
   }
