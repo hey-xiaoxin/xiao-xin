@@ -5519,6 +5519,15 @@ header::after {
             if (tagsElement) tagsElement.remove();
             if (actionsElement) actionsElement.remove();
 
+            // 包装版本切换提示：新国标切换期间配料/营养成分可能对不上实物。
+            // 只插在导出图片里（页面正常浏览的卡片没有这句），位置在标题栏下方。
+            const versionNote = document.createElement('div');
+            versionNote.className = 'version-note';
+            versionNote.textContent = '目前产品版本切换中，具体配料、营养成分信息以收到的实际产品为准';
+            const headerEl = card.querySelector('.product-header');
+            if (headerEl && headerEl.parentNode) headerEl.insertAdjacentElement('afterend', versionNote);
+            else card.insertBefore(versionNote, card.firstChild);
+
             wrapper.appendChild(card);
             document.body.appendChild(wrapper);
 
@@ -14244,6 +14253,24 @@ async function shareImage() {
     font-size: 1.8rem !important;
     font-weight: bold !important;
     color: #ffffff !important;
+}
+/* 包装版本切换提示（只在导出图片里出现，见 exportProductImageLight）。
+   位置紧贴标题栏下方：上方标题栏 margin-bottom 15px 与本条 margin-top -6px 折叠后约 9px，
+   下方距配料表区块约 8px，上下基本对称。字号 12.5px 保证缩略图下仍可读。 */
+.llm-img-export .version-note {
+    margin: -6px 0 8px !important;
+    padding: 1px 0 1px 9px !important;
+    border: none !important;
+    border-left: 2px solid #cfd8dc !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: #78909c !important;
+    font-size: 12.5px !important;
+    font-weight: 400 !important;
+    text-align: left !important;
+    line-height: 1.5 !important;
+    white-space: normal !important;
 }
 .llm-img-export .product-tags {
     display: flex !important;
