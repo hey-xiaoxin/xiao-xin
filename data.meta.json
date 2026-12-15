@@ -1,5 +1,5 @@
 {
-  "_exportedAt": "2026-12-14T04:05:19.470Z",
+  "_exportedAt": "2026-12-15T01:14:33.768Z",
   "_fpv": 3,
   "_kdf": {
     "salt": "tM/3PYy2jsHvCSUklWfeoQ==",
@@ -12,10 +12,10 @@
   },
   "_serviceCount": 350,
   "_aftersaleCount": 160,
-  "_productCount": 183,
+  "_productCount": 184,
   "_staffCount": 8,
   "_fp": {
-    "product": "bf5150804d536b26",
+    "product": "fce876e9fbf8e7de",
     "schedule": "d5c01e8c5588f726",
     "perf": "bd1a6f1f0344ba4b",
     "qc": "eec386526fd82248"
