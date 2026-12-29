@@ -12076,6 +12076,18 @@ var PERSONAL_KEY = 'llm_personal_nick';
 var PERSONAL_NICK = '';
 var PERSONAL_MONTHS_KEY = 'llm_personal_months';
 var PERSONAL_MONTHS = null;   // 用户手选的月份数组；null = 未手选（走默认）
+/* 虚假客诉挽损（按负责人归到花名、按日期归月，统计「索赔金额」列之和）
+   数据来源：腾讯文档《异常客诉》表格第 2 个子表「异常客诉」（https://docs.qq.com/sheet/DU2dHRmZFREVKcm5r），
+   快照截至 2026-12-29（33 条记录：8 月 1 条、9 月 6 条、10 月 2 条、11 月 15 条、12 月 9 条，其中 2 条日期为
+   「11月2日」「12月24日」按 2026 年归月）。无记录的人/月不要当 0，留空显示「—」。
+   更新方式：维护源表后由脚本重新抓取生成此常量（见 tmp_check/update_fake_complaint.py）。 */
+var FAKE_COMPLAINT = {
+    '2026-08': { '溜小赫': 1000 },
+    '2026-09': { '溜小飞': 2000, '溜小赫': 3278 },
+    '2026-10': { '溜小北': 1000, '溜西西': 4.1 },
+    '2026-11': { '溜小北': 2022.9, '溜小敏': 1075.23, '溜小皮': 1334.41, '溜小赫': 440, '溜小飞': 16.49, '溜西西': 1314 },
+    '2026-12': { '溜小北': 1022.9, '溜小彬': 12.8, '溜小敏': 624.8, '溜小皮': 2010, '溜西西': 33.89 }
+};
 var PERSONAL_COLS = [
     { k: 'period', t: '月份', x: '月份', txt: true },
     { k: 'receptions', t: '接待量', x: '接待量' },
@@ -12085,11 +12097,11 @@ var PERSONAL_COLS = [
     { k: 'conv', t: '转化率', x: '转化率(%)' },
     { k: 'sat', t: '满意率', x: '满意率(%)' },
     { k: 'resp', t: '平均响应', x: '平均响应(秒)' },
-    { k: 'reviews', t: '评价数', x: '评价数' },
     { k: 'refunds', t: '退款', x: '退款笔数' },
     { k: 'returns', t: '退货', x: '退货笔数' },
     { k: 'asReviews', t: '回评', x: '回评数' },
     { k: 'amount', t: '售后金额', x: '售后金额(元)' },
+    { k: 'fake', t: '虚假客诉挽损', x: '虚假客诉挽损(元)' },
     { k: 'perf', t: '绩效总分', x: '绩效总分' }
 ];
 /* 人员名单：以人员表为准，再补上数据里出现但名单没有的花名（不静默丢人） */
@@ -12194,12 +12206,18 @@ function personalBuild(nick, months) {
         var a = personalAgg(nick, [m]);
         a.period = m;
         a.perf = (perfMap[m] && typeof perfMap[m][nick] === 'number') ? perfMap[m][nick] : null;
+        // 虚假客诉挽损：该人该月有记录才给数，没有记录保持 null（显示「—」，不写 0）
+        var fm = FAKE_COMPLAINT[m];
+        a.fake = (fm && typeof fm[nick] === 'number') ? fm[nick] : null;
         return a;
     });
     var active = mrows.filter(function (r) { return r.rows > 0; });
     var yr = personalAgg(nick, months);
     var pv = mrows.map(function (r) { return r.perf; }).filter(function (v) { return typeof v === 'number'; });
     yr.perf = pv.length ? pv.reduce(function (a, b) { return a + b; }, 0) / pv.length : null;
+    // 虚假客诉挽损：合计 = 所选月份有记录的月相加；月均 = 合计 ÷ 有记录的月数（无记录 → null 显示「—」）
+    var fv = mrows.map(function (r) { return r.fake; }).filter(function (v) { return typeof v === 'number'; });
+    yr.fake = fv.length ? fv.reduce(function (a, b) { return a + b; }, 0) : null;
     var n = active.length || 1;
     yr.period = year + ' 合计（' + n + ' 个月）';
     function dv(v) { return (v === null || v === undefined) ? null : v / n; }
@@ -12207,8 +12225,9 @@ function personalBuild(nick, months) {
         period: year + ' 月均（÷' + n + '）', rows: yr.rows,
         conv: yr.conv, sat: yr.sat, resp: yr.resp, perf: yr.perf,
         receptions: dv(yr.receptions), inquiries: dv(yr.inquiries), orders: dv(yr.orders),
-        sales: dv(yr.sales), reviews: dv(yr.reviews),
-        refunds: dv(yr.refunds), returns: dv(yr.returns), asReviews: dv(yr.asReviews), amount: dv(yr.amount)
+        sales: dv(yr.sales),
+        refunds: dv(yr.refunds), returns: dv(yr.returns), asReviews: dv(yr.asReviews), amount: dv(yr.amount),
+        fake: (yr.fake === null || !fv.length) ? null : yr.fake / fv.length
     };
     return { year: year, months: months, active: active, mrows: mrows, yr: yr, avg: avg };
 }
@@ -12220,6 +12239,7 @@ function personalSetNick(nick) {
 function personalCell(r, k) {
     if (k === 'period') return escAttr(r.period);
     if (k === 'sales' || k === 'amount') return moneyTxt(r[k]);
+    if (k === 'fake') return (r.fake === null || r.fake === undefined) ? '<span class="flat">—</span>' : '¥' + fmtNum(r.fake, 2);
     if (k === 'conv') return pctTxt(r.conv, 2);
     if (k === 'sat') return pctTxt(r.sat, 1);
     if (k === 'resp') return secTxt(r.resp);
@@ -12233,6 +12253,7 @@ function personalExportVal(r, k) {
     if (k === 'sat') return (r.sat === null || r.sat === undefined) ? '' : num(r.sat * 100, 1);
     if (k === 'resp') return num(r.resp, 2);
     if (k === 'perf') return num(r.perf, 2);
+    if (k === 'fake') return (r.fake === null || r.fake === undefined) ? '—' : num(r.fake, 2);
     if (k === 'sales' || k === 'amount') return num(r[k], 2);
     return (r[k] === null || r[k] === undefined) ? '' : r[k];
 }
@@ -12319,12 +12340,13 @@ function boardPersonal() {
             '「合计」的量类列为所选月份相加、比率列（转化率／满意率／平均响应）按所选月份数据重算；「月均」= 合计 ÷ ' + nActive + ' 个月。' +
             (curSkipped ? '<br>注：本月（' + escAttr(curM) + '）尚未结束，默认未计入；如需查看可在上方手动勾选，该月绩效可能因「评价为 0 按 0% 计」或好评／售后未录而偏低。' : '') +
             '<br>口径与看板一致：转化率 = Σ订单 ÷ Σ询单（不含无下单数据的平台）；满意率只计考核白名单平台（天猫／抖音三店／京东两店／快手，不含拼多多）；' +
-            '平均响应按接待量加权；绩效总分取「绩效看板」各月得分（含质检扣分），年度均分为各月算术平均。';
+            '平均响应按接待量加权；绩效总分取「绩效看板」各月得分（含质检扣分），年度均分为各月算术平均。' +
+            '<br>「虚假客诉挽损」取《异常客诉》子表按负责人归集的「索赔金额」，无记录的人／月显示「—」（不写 0）；合计为所选月份相加，月均按有记录的月数平均。';
     }
 }
 /* 分平台明细（导出 Excel 的第 2 个工作表） */
 function personalDetailAoa(nick, months) {
-    var head = ['月份', '平台', '接待量', '询单数', '订单数', '销售额(元)', '平台转化率(%)', '满意率(%)', '评价数', '平均响应(秒)', '退款笔数', '退货笔数', '回评数', '售后金额(元)'];
+    var head = ['月份', '平台', '接待量', '询单数', '订单数', '销售额(元)', '平台转化率(%)', '满意率(%)', '平均响应(秒)', '退款笔数', '退货笔数', '回评数', '售后金额(元)'];
     var map = {}, order = [];
     function slot(period, platform) {
         var k = period + '|' + platform;
@@ -12356,7 +12378,7 @@ function personalDetailAoa(nick, months) {
         aoa.push([o.period, o.platform, num(o.receptions, 0), num(o.inquiries, 0), num(o.orders, 0),
             num(o.sales, 2), num(o.convRate === null || o.convRate === undefined ? null : o.convRate * 100, 2),
             num(o.sat === null || o.sat === undefined ? null : o.sat * 100, 1),
-            num(o.reviews, 0), num(o.resp, 2), num(o.refunds, 0), num(o.returns, 0),
+            num(o.resp, 2), num(o.refunds, 0), num(o.returns, 0),
             num(o.asReviews, 0), num(o.amount, 2)]);
     });
     return aoa;
