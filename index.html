@@ -1521,6 +1521,11 @@ header { position: relative; }
 .personal-bar { margin-bottom: 16px; }
 .personal-bar .calc-desc { margin-bottom: 10px; }
 .personal-bar .calc-chips { margin-bottom: 0; }
+.personal-months { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.personal-months-label { font-size: 0.82rem; font-weight: 700; color: var(--text-light); white-space: nowrap; }
+.personal-months .calc-chips { margin-bottom: 0; }
+.personal-mchip { padding: 4px 12px; font-size: 0.78rem; }
+.personal-mchip .pm-cur { opacity: .8; font-weight: 500; }
 .calc-mode { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 16px; }
 .calc-radio { display: inline-flex; align-items: center; gap: 7px; font-size: 0.92rem; font-weight: 600; color: var(--text); cursor: pointer; }
 .calc-radio input { width: 16px; height: 16px; accent-color: var(--primary); }
@@ -4269,10 +4274,14 @@ header::after {
                 <div class="calc-panel" id="board-personal" data-page-node-id="personalPanel">
                     <div class="personal-bar" data-page-node-id="personalBar">
                         <div class="calc-desc" data-page-node-id="personalDesc">
-                            选择你的花名，查看 <strong id="personalYear">2026</strong> 年每个月的全部数据与年度合计／月均。
-                            本版块<strong>不受上方「统计周期」影响</strong>，始终按整年展示。
+                            选择你的花名，查看 <strong id="personalYear">2026</strong> 年各月的全部数据与合计／月均。
+                            本版块<strong>不受上方「统计周期」影响</strong>；<strong>未完结的当月默认不计入</strong>，可在下方手动勾选月份。
                         </div>
                         <div class="calc-chips" id="personalChips" data-page-node-id="personalChips"></div>
+                        <div class="personal-months" data-page-node-id="personalMonthsRow">
+                            <span class="personal-months-label">统计月份：</span>
+                            <div class="calc-chips" id="personalMonths" data-page-node-id="personalMonths"></div>
+                        </div>
                     </div>
                     <div class="kpi-row" id="personalKpi" data-page-node-id="personalKpi"></div>
                     <div class="table-scroll" data-page-node-id="personalScroll">
@@ -12054,16 +12063,19 @@ function boardTrend() {
         '满意率口径与「客服排行」一致（拼多多不计入）。趋势不受上方月份筛选影响。</div>';
 }
 
-/* ---------- 8. 个人汇总（按月的全部数据 + 年度合计 / 月均） ---------- */
+/* ---------- 8. 个人汇总（按月的全部数据 + 合计 / 月均） ---------- */
 /* 口径：
    · 接待量/询单数/订单数/销售额/评价数/售后四项 = 该月各平台合计；
    · 转化率 = Σ订单 ÷ Σ询单（convAgg，不含无下单数据的平台）；
    · 满意率 = 口径 B（personSatAgg，白名单 7 平台，拼多多不参与）；
    · 平均响应 = 按接待量加权；绩效总分 = perfListForPeriod(月) 里该人的 total（含质检扣分）；
-   · 年度「合计」的量类列为整年相加、比率列按整年数据重算；「月均」= 全年合计 ÷ 有数据月份数，
-     比率列与绩效沿用全年口径（不把每月比率再平均，避免失真）。 */
+   · 「合计」的量类列为所选月份相加、比率列按所选月份的数据重算；
+     「月均」= 合计 ÷ 所选月份中有数据的月数（比率列与绩效沿用所选口径，不把每月比率再平均）；
+   · 月份可多选，**默认排除尚未结束的当月**（按浏览器当前日期判断），避免未完结月份拉低均值。 */
 var PERSONAL_KEY = 'llm_personal_nick';
 var PERSONAL_NICK = '';
+var PERSONAL_MONTHS_KEY = 'llm_personal_months';
+var PERSONAL_MONTHS = null;   // 用户手选的月份数组；null = 未手选（走默认）
 var PERSONAL_COLS = [
     { k: 'period', t: '月份', x: '月份', txt: true },
     { k: 'receptions', t: '接待量', x: '接待量' },
@@ -12097,6 +12109,52 @@ function personalYearMonths() {
     var year = String(ms[ms.length - 1]).slice(0, 4);
     return { year: year, months: ms.filter(function (m) { return String(m).slice(0, 4) === year; }) };
 }
+/* 浏览器当前自然月（YYYY-MM）：该月还没结束，默认不计入统计 */
+function personalCurMonth() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
+}
+/* 默认月份：该年全部月份里排除尚未结束的当月（排除后为空则退回全部） */
+function personalDefaultMonths(months) {
+    var cur = personalCurMonth();
+    var list = (months || []).filter(function (m) { return m !== cur; });
+    return list.length ? list : (months || []).slice();
+}
+/* 生效的所选月份：只保留数据里存在的月份，按时间升序；未手选 / 手选全部失效 → 走默认 */
+function personalActiveMonths(months) {
+    var all = months || [];
+    if (PERSONAL_MONTHS === null) {
+        var raw = null;
+        try { raw = JSON.parse(localStorage.getItem(PERSONAL_MONTHS_KEY) || 'null'); } catch (e) { raw = null; }
+        if (raw && raw.length) PERSONAL_MONTHS = raw;
+    }
+    var picked = (PERSONAL_MONTHS || []).filter(function (m) { return all.indexOf(m) >= 0; });
+    if (!picked.length) picked = personalDefaultMonths(all);
+    return all.filter(function (m) { return picked.indexOf(m) >= 0; });
+}
+/* 点月份胶囊：多选切换；至少保留一个月 */
+function personalToggleMonth(m) {
+    var ym = personalYearMonths(), all = ym.months;
+    if (!all.length) return;
+    var cur = personalActiveMonths(all);
+    var i = cur.indexOf(m);
+    if (i >= 0) {
+        if (cur.length <= 1) { showNotification('至少保留一个月份', 'error'); return; }
+        cur.splice(i, 1);
+    } else {
+        cur.push(m);
+    }
+    cur = all.filter(function (x) { return cur.indexOf(x) >= 0; });
+    PERSONAL_MONTHS = cur;
+    try { localStorage.setItem(PERSONAL_MONTHS_KEY, JSON.stringify(cur)); } catch (e) { }
+    boardPersonal();
+}
+/* 恢复默认月份（排除未完结当月） */
+function personalResetMonths() {
+    PERSONAL_MONTHS = null;
+    try { localStorage.removeItem(PERSONAL_MONTHS_KEY); } catch (e) { }
+    boardPersonal();
+}
 /* 某人某几个月份（数组）合并后的全部指标 */
 function personalAgg(nick, months) {
     var svc = (BOARD_DATA.service || []).filter(function (r) { return r.nick === nick && months.indexOf(r.period) >= 0; });
@@ -12127,9 +12185,10 @@ function personalPerfMap(months) {
     });
     return map;
 }
-/* 组装某人的月度行 + 全年合计 + 月均（渲染与导出共用） */
-function personalBuild(nick) {
-    var ym = personalYearMonths(), months = ym.months, year = ym.year;
+/* 组装某人的月度行 + 合计 + 月均（渲染与导出共用）。months = 用户所选月份（升序子集） */
+function personalBuild(nick, months) {
+    var ym = personalYearMonths(), year = ym.year;
+    months = (months && months.length) ? months : personalActiveMonths(ym.months);
     var perfMap = personalPerfMap(months);
     var mrows = months.map(function (m) {
         var a = personalAgg(nick, [m]);
@@ -12141,11 +12200,11 @@ function personalBuild(nick) {
     var yr = personalAgg(nick, months);
     var pv = mrows.map(function (r) { return r.perf; }).filter(function (v) { return typeof v === 'number'; });
     yr.perf = pv.length ? pv.reduce(function (a, b) { return a + b; }, 0) / pv.length : null;
-    yr.period = year + ' 全年合计';
     var n = active.length || 1;
+    yr.period = year + ' 合计（' + n + ' 个月）';
     function dv(v) { return (v === null || v === undefined) ? null : v / n; }
     var avg = {
-        period: year + ' 月均', rows: yr.rows,
+        period: year + ' 月均（÷' + n + '）', rows: yr.rows,
         conv: yr.conv, sat: yr.sat, resp: yr.resp, perf: yr.perf,
         receptions: dv(yr.receptions), inquiries: dv(yr.inquiries), orders: dv(yr.orders),
         sales: dv(yr.sales), reviews: dv(yr.reviews),
@@ -12181,13 +12240,15 @@ function boardPersonal() {
     var tbl = document.getElementById('personalTable');
     if (!tbl) return;
     var chipsEl = document.getElementById('personalChips');
+    var mChipsEl = document.getElementById('personalMonths');
     var kpiEl = document.getElementById('personalKpi');
     var noteEl = document.getElementById('personalNote');
     var yearEl = document.getElementById('personalYear');
-    var ym = personalYearMonths(), months = ym.months, year = ym.year;
+    var ym = personalYearMonths(), year = ym.year;
     var staff = personalStaffList();
-    if (!staff.length || !months.length) {
+    if (!staff.length || !ym.months.length) {
         if (chipsEl) chipsEl.innerHTML = '';
+        if (mChipsEl) mChipsEl.innerHTML = '';
         if (kpiEl) kpiEl.innerHTML = '';
         tbl.innerHTML = '<tbody><tr><td class="txt">暂无可按月份汇总的数据</td></tr></tbody>';
         if (noteEl) noteEl.textContent = '';
@@ -12207,16 +12268,32 @@ function boardPersonal() {
             escAttr(s.nick) + '</button>';
     }).join('');
 
-    var b = personalBuild(me.nick), yr = b.yr, avg = b.avg, nActive = b.active.length || 1;
+    // 月份胶囊（多选）：默认排除尚未结束的当月
+    var curM = personalCurMonth();
+    var months = personalActiveMonths(ym.months);
+    if (mChipsEl) {
+        mChipsEl.innerHTML = ym.months.map(function (m) {
+            var on = months.indexOf(m) >= 0;
+            var isCur = (m === curM);
+            return '<button type="button" class="calc-chip personal-chip personal-mchip' + (on ? ' active' : '') +
+                '" data-month="' + escAttr(m) + '" title="' + (isCur ? '本月尚未结束，默认不计入' : '点击切换是否计入') +
+                '" onclick="personalToggleMonth(this.getAttribute(\'data-month\'))">' +
+                escAttr(m.slice(5).replace(/^0/, '') + '月') + (isCur ? ' <span class="pm-cur">未完结</span>' : '') + '</button>';
+        }).join('') +
+            '<button type="button" class="calc-chip personal-mchip" onclick="personalResetMonths()" title="恢复为排除未完结当月的默认月份">恢复默认</button>';
+    }
+
+    var b = personalBuild(me.nick, months), yr = b.yr, avg = b.avg, nActive = b.active.length || 1;
+    var mRange = b.months.length ? (b.months[0].slice(5).replace(/^0/, '') + '–' + b.months[b.months.length - 1].slice(5).replace(/^0/, '') + ' 月') : '';
 
     if (kpiEl) {
         kpiEl.innerHTML =
-            kpiBox('全年接待量', fmtNum(yr.receptions || 0, 0), nActive + ' 个月合计 · 月均 ' + fmtNum(avg.receptions || 0, 0)) +
-            kpiBox('全年销售额', '¥' + fmtNum(yr.sales || 0, 0), '合计 · 月均 ¥' + fmtNum(avg.sales || 0, 0)) +
-            kpiBox('全年转化率', pctTxt(yr.conv, 2), 'Σ订单 ÷ Σ询单', yr.conv !== null && yr.conv < perfRule.redline.convMin ? 'red' : '') +
-            kpiBox('全年满意率', pctTxt(yr.sat, 1), '考核平台均值') +
-            kpiBox('全年平均响应', yr.resp === null ? '—' : fmtNum(yr.resp, 2) + 's', '按接待量加权', yr.resp !== null && yr.resp > perfRule.redline.respMax ? 'amber' : '') +
-            kpiBox('月均绩效总分', yr.perf === null ? '—' : fmtNum(yr.perf, 2), '各月得分算术平均');
+            kpiBox('接待量', fmtNum(yr.receptions || 0, 0), mRange + ' · ' + nActive + ' 个月合计') +
+            kpiBox('销售额', '¥' + fmtNum(yr.sales || 0, 0), '合计 · 月均 ¥' + fmtNum(avg.sales || 0, 0)) +
+            kpiBox('转化率', pctTxt(yr.conv, 2), 'Σ订单 ÷ Σ询单', yr.conv !== null && yr.conv < perfRule.redline.convMin ? 'red' : '') +
+            kpiBox('满意率', pctTxt(yr.sat, 1), '考核平台均值') +
+            kpiBox('平均响应', yr.resp === null ? '—' : fmtNum(yr.resp, 2) + 's', '按接待量加权', yr.resp !== null && yr.resp > perfRule.redline.respMax ? 'amber' : '') +
+            kpiBox('月均绩效总分', yr.perf === null ? '—' : fmtNum(yr.perf, 2), '所选月份得分算术平均');
     }
 
     var head = '<thead><tr>' + PERSONAL_COLS.map(function (c) {
@@ -12236,12 +12313,13 @@ function boardPersonal() {
     tbl.innerHTML = head + '<tbody>' + body + '</tbody>';
 
     if (noteEl) {
-        noteEl.innerHTML = '<strong>' + escAttr(me.real || '') + '（' + escAttr(me.nick) + '）</strong> 共 ' + nActive + ' 个有数据月份（' +
+        var curSkipped = (ym.months.indexOf(curM) >= 0 && months.indexOf(curM) < 0);
+        noteEl.innerHTML = '<strong>' + escAttr(me.real || '') + '（' + escAttr(me.nick) + '）</strong> 当前统计 ' + nActive + ' 个月（' +
             escAttr(b.active.map(function (r) { return r.period.slice(5).replace(/^0/, '') + ' 月'; }).join('、')) + '）。' +
-            '「全年合计」的量类列为整年相加、比率列（转化率／满意率／平均响应）按整年数据重算；「月均」= 全年合计 ÷ ' + nActive + ' 个月。' +
+            '「合计」的量类列为所选月份相加、比率列（转化率／满意率／平均响应）按所选月份数据重算；「月均」= 合计 ÷ ' + nActive + ' 个月。' +
+            (curSkipped ? '<br>注：本月（' + escAttr(curM) + '）尚未结束，默认未计入；如需查看可在上方手动勾选，该月绩效可能因「评价为 0 按 0% 计」或好评／售后未录而偏低。' : '') +
             '<br>口径与看板一致：转化率 = Σ订单 ÷ Σ询单（不含无下单数据的平台）；满意率只计考核白名单平台（天猫／抖音三店／京东两店／快手，不含拼多多）；' +
-            '平均响应按接待量加权；绩效总分取「绩效看板」各月得分（含质检扣分），年度为各月算术平均。' +
-            '<br>注：当月未完结时数据为截至最新同步日，该月绩效可能因「评价为 0 按 0% 计」或好评／售后未录而偏低，年度均分仅供参考。';
+            '平均响应按接待量加权；绩效总分取「绩效看板」各月得分（含质检扣分），年度均分为各月算术平均。';
     }
 }
 /* 分平台明细（导出 Excel 的第 2 个工作表） */
