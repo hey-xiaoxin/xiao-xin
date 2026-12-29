@@ -12219,10 +12219,10 @@ function personalBuild(nick, months) {
     var fv = mrows.map(function (r) { return r.fake; }).filter(function (v) { return typeof v === 'number'; });
     yr.fake = fv.length ? fv.reduce(function (a, b) { return a + b; }, 0) : null;
     var n = active.length || 1;
-    yr.period = year + ' 合计（' + n + ' 个月）';
+    yr.period = year + ' 合计';
     function dv(v) { return (v === null || v === undefined) ? null : v / n; }
     var avg = {
-        period: year + ' 月均（÷' + n + '）', rows: yr.rows,
+        period: year + ' 月均', rows: yr.rows,
         conv: yr.conv, sat: yr.sat, resp: yr.resp, perf: yr.perf,
         receptions: dv(yr.receptions), inquiries: dv(yr.inquiries), orders: dv(yr.orders),
         sales: dv(yr.sales),
