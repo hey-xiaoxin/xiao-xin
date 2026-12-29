@@ -1517,6 +1517,10 @@ header { position: relative; }
 .calc-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .calc-chip { padding: 6px 14px; border-radius: 100px; border: 1.5px solid var(--primary-light); background: #fff; color: var(--primary-dark); font-size: 0.82rem; font-weight: 700; cursor: pointer; transition: all .2s; }
 .calc-chip:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+.personal-chip.active { background: var(--brand); border-color: var(--brand); color: #04241f; }
+.personal-bar { margin-bottom: 16px; }
+.personal-bar .calc-desc { margin-bottom: 10px; }
+.personal-bar .calc-chips { margin-bottom: 0; }
 .calc-mode { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 16px; }
 .calc-radio { display: inline-flex; align-items: center; gap: 7px; font-size: 0.92rem; font-weight: 600; color: var(--text); cursor: pointer; }
 .calc-radio input { width: 16px; height: 16px; accent-color: var(--primary); }
@@ -3499,6 +3503,7 @@ table:not(.schedule-table) td { border-bottom-color: rgba(20, 232, 194, .12) !im
     color: #8fe3d3 !important;
 }
 .calc-chip:hover { background: var(--brand) !important; border-color: var(--brand) !important; color: #04241f !important; }
+.personal-chip.active { background: var(--brand) !important; border-color: var(--brand) !important; color: #04241f !important; }
 .calc-empty { color: var(--muted) !important; border-color: rgba(20, 232, 194, .25) !important; }
 .calc-empty i { color: rgba(20, 232, 194, .4) !important; }
 .calc-mini-del { color: var(--muted) !important; }
@@ -4211,6 +4216,7 @@ header::after {
 
                 <div class="calc-tabs" id="board-tabs" data-page-node-id="fDQZvALOUS1iMsvKflHqLM">
                     <button class="calc-tab active" data-board="perf" onclick="boardSwitch('perf')" data-page-node-id="SWJynsxGXlZHsEpFbujR3H">📊 绩效看板</button>
+                    <button class="calc-tab" data-board="personal" onclick="boardSwitch('personal')" data-page-node-id="personalTab">👤 个人汇总</button>
                     <button class="calc-tab" data-board="summary" onclick="boardSwitch('summary')" data-page-node-id="oiUWHHuP099D5uDEbk6ntv">🏬 平台汇总</button>
                     <button class="calc-tab" data-board="rank" onclick="boardSwitch('rank')" data-page-node-id="G39XD5zctkoFKhz48s15No">🏆 客服排行</button>
                     <button class="calc-tab" data-board="aftersale" onclick="boardSwitch('aftersale')" data-page-node-id="mpsUFxIst3m2VZh0T1IJ5c">🧾 售后贡献</button>
@@ -4258,6 +4264,26 @@ header::after {
                     </div>
                     <div class="table-scroll" data-page-node-id="o5aKNmeTYUXlx2oBfzyd77"><table class="board-table" id="perfTable" data-page-node-id="TjcrGgYN3eTvpFLGVhOn6g"></table></div>
                     <div class="calc-footnote" id="perfNote" data-page-node-id="SvLU24E1CGdGoidKrBfC2C"></div>
+                </div>
+
+                <div class="calc-panel" id="board-personal" data-page-node-id="personalPanel">
+                    <div class="personal-bar" data-page-node-id="personalBar">
+                        <div class="calc-desc" data-page-node-id="personalDesc">
+                            选择你的花名，查看 <strong id="personalYear">2026</strong> 年每个月的全部数据与年度合计／月均。
+                            本版块<strong>不受上方「统计周期」影响</strong>，始终按整年展示。
+                        </div>
+                        <div class="calc-chips" id="personalChips" data-page-node-id="personalChips"></div>
+                    </div>
+                    <div class="kpi-row" id="personalKpi" data-page-node-id="personalKpi"></div>
+                    <div class="table-scroll" data-page-node-id="personalScroll">
+                        <table class="board-table" id="personalTable" data-page-node-id="personalTable"></table>
+                    </div>
+                    <div class="calc-actions" data-page-node-id="personalActions">
+                        <button class="btn btn-small btn-outline" id="personalExportBtn" onclick="personalExport()" data-page-node-id="personalExportBtn">
+                            <i class="fas fa-file-export" data-page-node-id="personalExportIcon"></i> 导出表格（Excel）
+                        </button>
+                    </div>
+                    <div class="calc-footnote" id="personalNote" data-page-node-id="personalNote"></div>
                 </div>
 
                 <div class="calc-panel" id="board-aftersale" data-page-node-id="s8Eoh0pORFDpF8RrufeI2N">
@@ -11220,6 +11246,7 @@ function boardRender() {
     boardSummary();
     boardRank();
     boardPerf();
+    boardPersonal();
     boardAftersale();
     boardAlert();
     boardTrend();
@@ -11333,6 +11360,18 @@ function convAgg(arr) {
     });
     return (has && inq > 0) ? ord / inq : null;
 }
+/* 满意率口径 B（「客服排行」「指标趋势」「个人汇总」共用）：仅考核白名单 satPlat 里的平台参与
+   （天猫 / 抖音三店 / 京东两店 / 快手），拼多多两店不进分母也不进分子；
+   白名单内某平台评价为 0 / 满意率为空 → 该平台按 0% 计入。 */
+function personSatAgg(arr) {
+    var inPlat = (arr || []).filter(function (r) {
+        return Object.prototype.hasOwnProperty.call(perfRule.satPlat, r.platform);
+    });
+    if (!inPlat.length) return null;
+    var s = 0;
+    inPlat.forEach(function (r) { s += (r.satisfaction || 0); });
+    return s / inPlat.length;
+}
 function pctTxt(v, d) { return v === null || v === undefined ? '<span class="flat">—</span>' : fmtNum(v * 100, d === undefined ? 1 : d) + '%'; }
 function intTxt(v) { return v === null || v === undefined ? '<span class="flat">—</span>' : fmtNum(v, 0); }
 function secTxt(v) {
@@ -11418,17 +11457,8 @@ function boardRank() {
             sales: sumOf(arr, function (r) { return r.sales; }),
             reviews: sumOf(arr, function (r) { return r.reviews; }),
             convRate: convAgg(arr),
-            // 满意率：简单平均。拼多多等不在 satPlat 白名单的平台完全不参与（不进分母）；
-            // 白名单内评价数为 0 / 满意率空白的平台按 0% 计入分母
-            satisfaction: (function () {
-                var inPlat = arr.filter(function (r) {
-                    return Object.prototype.hasOwnProperty.call(perfRule.satPlat, r.platform);
-                });
-                if (!inPlat.length) return null;
-                var s = 0;
-                inPlat.forEach(function (r) { s += (r.satisfaction || 0); });
-                return s / inPlat.length;
-            })(),
+            // 满意率：口径 B，见 personSatAgg（白名单平台简单平均，白名单内空白按 0%）
+            satisfaction: personSatAgg(arr),
             respSec: wavg(arr, 'respSec', function (r) { return r.receptions || 1; })
         };
     });
@@ -11565,14 +11595,18 @@ function qcNum(v) {
 }
 
 /* ---------- 3. 绩效看板 ---------- */
-function boardPerf() {
+/* 按指定期数（YYYY-MM / '__all'）算出每人绩效明细列表。
+   「绩效看板」与「个人汇总」（各月绩效总分）共用，保证两处口径完全一致。 */
+function perfListForPeriod(month) {
     // 该期生效的规则（分月权重：如 2026-10 起响应 10／转化 15，8-9 月仍按 15／10）
-    var R = ruleForPeriod(BOARD_MONTH);
-    var rows = boardRows(BOARD_DATA.service || []);
+    var R = ruleForPeriod(month);
+    var rows = (month && month !== '__all')
+        ? (BOARD_DATA.service || []).filter(function (r) { return (r.period || '') === month; })
+        : (BOARD_DATA.service || []);
     var byNick = {};
     rows.forEach(function (r) { (byNick[r.nick] = byNick[r.nick] || []).push(r); });
     // 本期质检扣分（按花名汇总），用于每人的「质检扣分」档位
-    var qcMap = qcDeductByNick(BOARD_MONTH);
+    var qcMap = qcDeductByNick(month);
     // 平台内排名（按满意率降序）—— 用于 (2)/(3)/(4) 档位
     var platRank = {};
     var platGroups = {};
@@ -11611,8 +11645,8 @@ function boardPerf() {
     }
 
     // 点名好评 / 售后成本：取当期档位规则与当期明细（无规则/无明细 → 基准系数兜底）
-    var pcMap = (R.praiseCost && R.praiseCost[BOARD_MONTH]) || {};
-    var pcr = (R.praiseCostRule && R.praiseCostRule[BOARD_MONTH]) || null;
+    var pcMap = (R.praiseCost && R.praiseCost[month]) || {};
+    var pcr = (R.praiseCostRule && R.praiseCostRule[month]) || null;
     function pcLadder(v, ladder) {
         for (var li = 0; li < (ladder || []).length; li++) { if (v >= ladder[li][0]) return ladder[li][1]; }
         return 0;
@@ -11705,6 +11739,11 @@ function boardPerf() {
         };
     });
     list.sort(function (a, b) { return (b.total === null ? -1 : b.total) - (a.total === null ? -1 : a.total); });
+    return { R: R, list: list, pcr: pcr };
+}
+function boardPerf() {
+    var _pf = perfListForPeriod(BOARD_MONTH);
+    var R = _pf.R, list = _pf.list, pcr = _pf.pcr;
     var maxT = Math.max.apply(null, list.map(function (x) { return x.total || 0; }).concat([1]));
     var head = '<thead><tr><th class="txt" style="width:40px"></th><th class="txt">排名</th><th class="txt">客服</th><th>满意率(' + qcNum(R.satWeight) + ')</th><th>好评(' + qcNum(R.praiseWeight) + ')</th><th>响应(' + qcNum(R.respWeight) + ')</th><th>转化(' + qcNum(R.convWeight) + ')</th><th>售后(' + qcNum(R.costWeight) + ')</th><th>质检扣分</th><th>绩效总分</th></tr></thead>';
     var body = list.map(function (x, i) {
@@ -12013,6 +12052,272 @@ function boardTrend() {
         '<div class="table-scroll"><table class="board-table">' + head + '<tbody>' + body + '</tbody></table></div>' +
         '<div class="calc-footnote">共 ' + months.length + ' 个月份（' + months.map(escAttr).join(' ／ ') + '），按人员横向对比；' +
         '满意率口径与「客服排行」一致（拼多多不计入）。趋势不受上方月份筛选影响。</div>';
+}
+
+/* ---------- 8. 个人汇总（按月的全部数据 + 年度合计 / 月均） ---------- */
+/* 口径：
+   · 接待量/询单数/订单数/销售额/评价数/售后四项 = 该月各平台合计；
+   · 转化率 = Σ订单 ÷ Σ询单（convAgg，不含无下单数据的平台）；
+   · 满意率 = 口径 B（personSatAgg，白名单 7 平台，拼多多不参与）；
+   · 平均响应 = 按接待量加权；绩效总分 = perfListForPeriod(月) 里该人的 total（含质检扣分）；
+   · 年度「合计」的量类列为整年相加、比率列按整年数据重算；「月均」= 全年合计 ÷ 有数据月份数，
+     比率列与绩效沿用全年口径（不把每月比率再平均，避免失真）。 */
+var PERSONAL_KEY = 'llm_personal_nick';
+var PERSONAL_NICK = '';
+var PERSONAL_COLS = [
+    { k: 'period', t: '月份', x: '月份', txt: true },
+    { k: 'receptions', t: '接待量', x: '接待量' },
+    { k: 'inquiries', t: '询单数', x: '询单数' },
+    { k: 'orders', t: '订单数', x: '订单数' },
+    { k: 'sales', t: '销售额', x: '销售额(元)' },
+    { k: 'conv', t: '转化率', x: '转化率(%)' },
+    { k: 'sat', t: '满意率', x: '满意率(%)' },
+    { k: 'resp', t: '平均响应', x: '平均响应(秒)' },
+    { k: 'reviews', t: '评价数', x: '评价数' },
+    { k: 'refunds', t: '退款', x: '退款笔数' },
+    { k: 'returns', t: '退货', x: '退货笔数' },
+    { k: 'asReviews', t: '回评', x: '回评数' },
+    { k: 'amount', t: '售后金额', x: '售后金额(元)' },
+    { k: 'perf', t: '绩效总分', x: '绩效总分' }
+];
+/* 人员名单：以人员表为准，再补上数据里出现但名单没有的花名（不静默丢人） */
+function personalStaffList() {
+    var list = (BOARD_DATA && BOARD_DATA.staff ? BOARD_DATA.staff : []).slice();
+    var seen = {};
+    list.forEach(function (s) { seen[s.nick] = 1; });
+    (BOARD_DATA.service || []).concat(BOARD_DATA.aftersale || []).forEach(function (r) {
+        if (r && r.nick && !seen[r.nick]) { seen[r.nick] = 1; list.push({ nick: r.nick, real: r.real || '' }); }
+    });
+    return list;
+}
+/* 取最新数据所属年份 + 该年全部月份（升序） */
+function personalYearMonths() {
+    var ms = boardMonths();
+    if (!ms.length) return { year: '', months: [] };
+    var year = String(ms[ms.length - 1]).slice(0, 4);
+    return { year: year, months: ms.filter(function (m) { return String(m).slice(0, 4) === year; }) };
+}
+/* 某人某几个月份（数组）合并后的全部指标 */
+function personalAgg(nick, months) {
+    var svc = (BOARD_DATA.service || []).filter(function (r) { return r.nick === nick && months.indexOf(r.period) >= 0; });
+    var asl = (BOARD_DATA.aftersale || []).filter(function (r) { return r.nick === nick && months.indexOf(r.period) >= 0; });
+    return {
+        rows: svc.length + asl.length,
+        receptions: sumOf(svc, function (r) { return r.receptions; }),
+        inquiries: sumOf(svc, function (r) { return r.inquiries; }),
+        orders: sumOf(svc, function (r) { return r.orders; }),
+        sales: sumOf(svc, function (r) { return r.sales; }),
+        conv: convAgg(svc),
+        sat: personSatAgg(svc),
+        resp: wavg(svc, 'respSec', function (r) { return r.receptions || 1; }),
+        reviews: sumOf(svc, function (r) { return r.reviews; }),
+        refunds: sumOf(asl, function (r) { return r.refunds; }),
+        returns: sumOf(asl, function (r) { return r.returns; }),
+        asReviews: sumOf(asl, function (r) { return r.reviews; }),
+        amount: sumOf(asl, function (r) { return r.amount; })
+    };
+}
+/* 各月绩效总分：{ 'YYYY-MM': { nick: total } } */
+function personalPerfMap(months) {
+    var map = {};
+    months.forEach(function (m) {
+        var pf = perfListForPeriod(m);
+        map[m] = {};
+        (pf.list || []).forEach(function (x) { map[m][x.nick] = x.total; });
+    });
+    return map;
+}
+/* 组装某人的月度行 + 全年合计 + 月均（渲染与导出共用） */
+function personalBuild(nick) {
+    var ym = personalYearMonths(), months = ym.months, year = ym.year;
+    var perfMap = personalPerfMap(months);
+    var mrows = months.map(function (m) {
+        var a = personalAgg(nick, [m]);
+        a.period = m;
+        a.perf = (perfMap[m] && typeof perfMap[m][nick] === 'number') ? perfMap[m][nick] : null;
+        return a;
+    });
+    var active = mrows.filter(function (r) { return r.rows > 0; });
+    var yr = personalAgg(nick, months);
+    var pv = mrows.map(function (r) { return r.perf; }).filter(function (v) { return typeof v === 'number'; });
+    yr.perf = pv.length ? pv.reduce(function (a, b) { return a + b; }, 0) / pv.length : null;
+    yr.period = year + ' 全年合计';
+    var n = active.length || 1;
+    function dv(v) { return (v === null || v === undefined) ? null : v / n; }
+    var avg = {
+        period: year + ' 月均', rows: yr.rows,
+        conv: yr.conv, sat: yr.sat, resp: yr.resp, perf: yr.perf,
+        receptions: dv(yr.receptions), inquiries: dv(yr.inquiries), orders: dv(yr.orders),
+        sales: dv(yr.sales), reviews: dv(yr.reviews),
+        refunds: dv(yr.refunds), returns: dv(yr.returns), asReviews: dv(yr.asReviews), amount: dv(yr.amount)
+    };
+    return { year: year, months: months, active: active, mrows: mrows, yr: yr, avg: avg };
+}
+function personalSetNick(nick) {
+    PERSONAL_NICK = nick || '';
+    try { localStorage.setItem(PERSONAL_KEY, PERSONAL_NICK); } catch (e) { }
+    boardPersonal();
+}
+function personalCell(r, k) {
+    if (k === 'period') return escAttr(r.period);
+    if (k === 'sales' || k === 'amount') return moneyTxt(r[k]);
+    if (k === 'conv') return pctTxt(r.conv, 2);
+    if (k === 'sat') return pctTxt(r.sat, 1);
+    if (k === 'resp') return secTxt(r.resp);
+    if (k === 'perf') return (r.perf === null || r.perf === undefined) ? '<span class="flat">—</span>' : fmtNum(r.perf, 2);
+    return intTxt(r[k]);
+}
+function personalExportVal(r, k) {
+    if (k === 'period') return r.period;
+    function num(v, d) { return (v === null || v === undefined || isNaN(v)) ? '' : Number(Number(v).toFixed(d)); }
+    if (k === 'conv') return (r.conv === null || r.conv === undefined) ? '' : num(r.conv * 100, 2);
+    if (k === 'sat') return (r.sat === null || r.sat === undefined) ? '' : num(r.sat * 100, 1);
+    if (k === 'resp') return num(r.resp, 2);
+    if (k === 'perf') return num(r.perf, 2);
+    if (k === 'sales' || k === 'amount') return num(r[k], 2);
+    return (r[k] === null || r[k] === undefined) ? '' : r[k];
+}
+function boardPersonal() {
+    var tbl = document.getElementById('personalTable');
+    if (!tbl) return;
+    var chipsEl = document.getElementById('personalChips');
+    var kpiEl = document.getElementById('personalKpi');
+    var noteEl = document.getElementById('personalNote');
+    var yearEl = document.getElementById('personalYear');
+    var ym = personalYearMonths(), months = ym.months, year = ym.year;
+    var staff = personalStaffList();
+    if (!staff.length || !months.length) {
+        if (chipsEl) chipsEl.innerHTML = '';
+        if (kpiEl) kpiEl.innerHTML = '';
+        tbl.innerHTML = '<tbody><tr><td class="txt">暂无可按月份汇总的数据</td></tr></tbody>';
+        if (noteEl) noteEl.textContent = '';
+        return;
+    }
+    // 默认：上次查看的人（记在 localStorage）→ 否则名单第一人
+    if (!staff.some(function (s) { return s.nick === PERSONAL_NICK; })) {
+        var saved = '';
+        try { saved = localStorage.getItem(PERSONAL_KEY) || ''; } catch (e) { }
+        PERSONAL_NICK = staff.some(function (s) { return s.nick === saved; }) ? saved : staff[0].nick;
+    }
+    var me = staff.filter(function (s) { return s.nick === PERSONAL_NICK; })[0] || staff[0];
+    if (yearEl) yearEl.textContent = year;
+    if (chipsEl) chipsEl.innerHTML = staff.map(function (s) {
+        return '<button type="button" class="calc-chip personal-chip' + (s.nick === me.nick ? ' active' : '') +
+            '" data-nick="' + escAttr(s.nick) + '" onclick="personalSetNick(this.getAttribute(\'data-nick\'))">' +
+            escAttr(s.nick) + '</button>';
+    }).join('');
+
+    var b = personalBuild(me.nick), yr = b.yr, avg = b.avg, nActive = b.active.length || 1;
+
+    if (kpiEl) {
+        kpiEl.innerHTML =
+            kpiBox('全年接待量', fmtNum(yr.receptions || 0, 0), nActive + ' 个月合计 · 月均 ' + fmtNum(avg.receptions || 0, 0)) +
+            kpiBox('全年销售额', '¥' + fmtNum(yr.sales || 0, 0), '合计 · 月均 ¥' + fmtNum(avg.sales || 0, 0)) +
+            kpiBox('全年转化率', pctTxt(yr.conv, 2), 'Σ订单 ÷ Σ询单', yr.conv !== null && yr.conv < perfRule.redline.convMin ? 'red' : '') +
+            kpiBox('全年满意率', pctTxt(yr.sat, 1), '考核平台均值') +
+            kpiBox('全年平均响应', yr.resp === null ? '—' : fmtNum(yr.resp, 2) + 's', '按接待量加权', yr.resp !== null && yr.resp > perfRule.redline.respMax ? 'amber' : '') +
+            kpiBox('月均绩效总分', yr.perf === null ? '—' : fmtNum(yr.perf, 2), '各月得分算术平均');
+    }
+
+    var head = '<thead><tr>' + PERSONAL_COLS.map(function (c) {
+        return '<th class="' + (c.txt ? 'txt' : '') + '">' + escAttr(c.t) + '</th>';
+    }).join('') + '</tr></thead>';
+    var body = b.mrows.map(function (r) {
+        return '<tr>' + PERSONAL_COLS.map(function (c) {
+            return '<td' + (c.txt ? ' class="txt"' : '') + '>' + personalCell(r, c.k) + '</td>';
+        }).join('') + '</tr>';
+    }).join('');
+    body += '<tr class="total-row">' + PERSONAL_COLS.map(function (c) {
+        return '<td' + (c.txt ? ' class="txt"' : '') + '>' + personalCell(yr, c.k) + '</td>';
+    }).join('') + '</tr>';
+    body += '<tr class="total-row">' + PERSONAL_COLS.map(function (c) {
+        return '<td' + (c.txt ? ' class="txt"' : '') + '>' + personalCell(avg, c.k) + '</td>';
+    }).join('') + '</tr>';
+    tbl.innerHTML = head + '<tbody>' + body + '</tbody>';
+
+    if (noteEl) {
+        noteEl.innerHTML = '<strong>' + escAttr(me.real || '') + '（' + escAttr(me.nick) + '）</strong> 共 ' + nActive + ' 个有数据月份（' +
+            escAttr(b.active.map(function (r) { return r.period.slice(5).replace(/^0/, '') + ' 月'; }).join('、')) + '）。' +
+            '「全年合计」的量类列为整年相加、比率列（转化率／满意率／平均响应）按整年数据重算；「月均」= 全年合计 ÷ ' + nActive + ' 个月。' +
+            '<br>口径与看板一致：转化率 = Σ订单 ÷ Σ询单（不含无下单数据的平台）；满意率只计考核白名单平台（天猫／抖音三店／京东两店／快手，不含拼多多）；' +
+            '平均响应按接待量加权；绩效总分取「绩效看板」各月得分（含质检扣分），年度为各月算术平均。' +
+            '<br>注：当月未完结时数据为截至最新同步日，该月绩效可能因「评价为 0 按 0% 计」或好评／售后未录而偏低，年度均分仅供参考。';
+    }
+}
+/* 分平台明细（导出 Excel 的第 2 个工作表） */
+function personalDetailAoa(nick, months) {
+    var head = ['月份', '平台', '接待量', '询单数', '订单数', '销售额(元)', '平台转化率(%)', '满意率(%)', '评价数', '平均响应(秒)', '退款笔数', '退货笔数', '回评数', '售后金额(元)'];
+    var map = {}, order = [];
+    function slot(period, platform) {
+        var k = period + '|' + platform;
+        if (!map[k]) { map[k] = { period: period, platform: platform }; order.push(k); }
+        return map[k];
+    }
+    (BOARD_DATA.service || []).forEach(function (r) {
+        if (r.nick !== nick || months.indexOf(r.period) < 0) return;
+        var o = slot(r.period, r.platform);
+        o.receptions = r.receptions; o.inquiries = r.inquiries; o.orders = r.orders; o.sales = r.sales;
+        o.convRate = r.convRate; o.sat = r.satisfaction; o.reviews = r.reviews; o.resp = r.respSec;
+    });
+    (BOARD_DATA.aftersale || []).forEach(function (r) {
+        if (r.nick !== nick || months.indexOf(r.period) < 0) return;
+        var o = slot(r.period, r.platform);
+        o.refunds = r.refunds; o.returns = r.returns; o.asReviews = r.reviews; o.amount = r.amount;
+    });
+    var porder = BOARD_DATA.platforms || [];
+    function pidx(p) { var i = porder.indexOf(p); return i < 0 ? 99 : i; }
+    order.sort(function (a, b) {
+        var pa = map[a], pb = map[b];
+        if (pa.period !== pb.period) return pa.period < pb.period ? -1 : 1;
+        return pidx(pa.platform) - pidx(pb.platform);
+    });
+    function num(v, d) { return (v === null || v === undefined || isNaN(v)) ? '' : Number(Number(v).toFixed(d)); }
+    var aoa = [head];
+    order.forEach(function (k) {
+        var o = map[k];
+        aoa.push([o.period, o.platform, num(o.receptions, 0), num(o.inquiries, 0), num(o.orders, 0),
+            num(o.sales, 2), num(o.convRate === null || o.convRate === undefined ? null : o.convRate * 100, 2),
+            num(o.sat === null || o.sat === undefined ? null : o.sat * 100, 1),
+            num(o.reviews, 0), num(o.resp, 2), num(o.refunds, 0), num(o.returns, 0),
+            num(o.asReviews, 0), num(o.amount, 2)]);
+    });
+    return aoa;
+}
+function personalExport() {
+    var staff = personalStaffList();
+    var me = staff.filter(function (s) { return s.nick === PERSONAL_NICK; })[0] || staff[0];
+    if (!me) { showNotification('暂无可导出的数据', 'error'); return; }
+    var b = personalBuild(me.nick);
+    if (!b.months.length) { showNotification('暂无可导出的数据', 'error'); return; }
+    var aoa = [PERSONAL_COLS.map(function (c) { return c.x; })];
+    b.mrows.concat([b.yr, b.avg]).forEach(function (r) {
+        aoa.push(PERSONAL_COLS.map(function (c) { return personalExportVal(r, c.k); }));
+    });
+    var fname = '个人数据_' + me.nick + '_' + b.year;
+    if (window.XLSX && XLSX.utils && XLSX.writeFile) {
+        var wb = XLSX.utils.book_new();
+        var ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws['!cols'] = PERSONAL_COLS.map(function (c) { return { wch: c.k === 'period' ? 16 : 11 }; });
+        XLSX.utils.book_append_sheet(wb, ws, '月度汇总');
+        var det = personalDetailAoa(me.nick, b.months);
+        var ws2 = XLSX.utils.aoa_to_sheet(det);
+        ws2['!cols'] = det[0].map(function (h) { return { wch: h.length > 5 ? h.length + 4 : 12 }; });
+        XLSX.utils.book_append_sheet(wb, ws2, '分平台明细');
+        XLSX.writeFile(wb, fname + '.xlsx');
+        showNotification('已导出 ' + fname + '.xlsx（含「月度汇总」「分平台明细」两个工作表）');
+    } else {
+        // 离线/SheetJS 未加载 → CSV 兜底（仅月度汇总）
+        var csv = '\ufeff' + aoa.map(function (r) {
+            return r.map(function (c) { return '"' + String(c === null || c === undefined ? '' : c).replace(/"/g, '""') + '"'; }).join(',');
+        }).join('\n');
+        var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = fname + '.csv';
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(a.href); }, 100);
+        showNotification('已导出 ' + fname + '.csv');
+    }
 }
 
 /* ---------- 7. 人员与数据 ---------- */
